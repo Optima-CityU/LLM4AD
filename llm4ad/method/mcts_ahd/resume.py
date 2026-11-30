@@ -33,7 +33,7 @@ def _resume_pop(log_path: str, pop_size, template_program=None, init_pop_size=No
 
 def _resume_text2func(f, s, template_func: Function):
     temp = copy.deepcopy(template_func)
-    f = tfpc.text_to_function(f)
+    f = tfpc.text_to_function(f, allow_aux=True)
     if f is None:
         temp.body = '    pass'
         temp.score = None

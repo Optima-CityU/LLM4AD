@@ -67,6 +67,13 @@ class Function:
     evaluate_time: float | None = None
     sample_time: float | None = None
     operator: str | None = 'Unknown'
+    # Top-level helper code (imports, helper functions, classes, constants) that the
+    # function relies on. It is placed before the function when the program is built.
+    # `None` keeps the historical single-function representation unchanged.
+    auxiliary: str | None = None
+
+    def _aux_prefix(self) -> str:
+        return f'{self.auxiliary}\n\n\n' if self.auxiliary else ''
 
     def __str__(self) -> str:
         return_type = f' -> {self.return_type}' if self.return_type else ''
@@ -79,7 +86,7 @@ class Function:
             function += f'    """{self.docstring}"""{new_line}'
         # self.body is already indented.
         function += self.body + '\n\n'
-        return function
+        return self._aux_prefix() + function
 
     def __setattr__(self, name: str, value: str) -> None:
         # Ensure there aren't leading & trailing new lines in `body`.
@@ -90,6 +97,8 @@ class Function:
             if '"""' in value:
                 value = value.strip()
                 value = value.replace('"""', '')
+        if name == 'auxiliary' and value is not None:
+            value = value.strip('\n') or None
         super().__setattr__(name, value)
 
     def __eq__(self, other: Function):
@@ -97,14 +106,15 @@ class Function:
         return (self.name == other.name and
                 self.args == other.args and
                 self.return_type == other.return_type and
-                self.body == other.body)
+                self.body == other.body and
+                self.auxiliary == other.auxiliary)
 
     def to_code_without_docstring(self) -> str:
         """Return the function as a string without the docstring."""
         return_type = f' -> {self.return_type}' if self.return_type else ''
         function = f'def {self.name}({self.args}){return_type}:\n'
         function += self.body + '\n\n'
-        return function
+        return self._aux_prefix() + function
 
 
 @dataclasses.dataclass(frozen=True)
@@ -242,9 +252,19 @@ class TextFunctionProgramConverter:
             return None
 
     @classmethod
-    def text_to_function(cls, program_str: str) -> Function | None:
+    def text_to_function(cls, program_str: str, *, allow_aux: bool = False) -> Function | None:
         """Returns Function object by parsing input text using Python AST.
+
+        With ``allow_aux=True`` the text is read as ``str(Function)`` of a function with
+        auxiliary code: the last top-level function is the function itself and all code
+        before it becomes ``Function.auxiliary``. This is the inverse of ``str(Function)``
+        and is used when restoring logged individuals.
         """
+        if allow_aux:
+            try:
+                return cls._text_to_function_with_aux(program_str)
+            except Exception:
+                return None
         try:
             program = cls.text_to_program(program_str)
             if len(program.functions) != 1:
@@ -255,6 +275,21 @@ class TextFunctionProgramConverter:
             raise value_err
         except:
             return None
+
+    @classmethod
+    def _text_to_function_with_aux(cls, program_str: str) -> Function | None:
+        tree = ast.parse(program_str)
+        defs = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
+        if not defs:
+            return None
+        target = defs[-1]
+        start = min([target.lineno] + [d.lineno for d in target.decorator_list])
+        lines = program_str.splitlines()
+        function = cls.text_to_function('\n'.join(lines[start - 1:target.end_lineno]) + '\n')
+        if function is None:
+            return None
+        function.auxiliary = '\n'.join(lines[:start - 1]).strip('\n') or None
+        return function
 
     @classmethod
     def function_to_program(cls, function: str | Function, template_program: str | Program) -> Program | None:
@@ -278,6 +313,11 @@ class TextFunctionProgramConverter:
 
             # replace the function body with the new function body
             template_program.functions[0].body = function.body
+            # auxiliary code goes between the template preface and the function
+            if function.auxiliary:
+                preface = template_program.preface.rstrip('\n')
+                preface = f'{preface}\n\n{function.auxiliary}\n\n' if preface else f'{function.auxiliary}\n\n'
+                template_program = dataclasses.replace(template_program, preface=preface)
             return template_program
         except ValueError as value_err:
             raise value_err

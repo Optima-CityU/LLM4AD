@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import tempfile
 from threading import Event, Lock, Thread
+import warnings
 from weakref import WeakSet
 
 import numpy as np
@@ -218,3 +219,32 @@ def _managed_run(function):
             raise error
         return result
     return wrapped
+
+
+def _aux_code_enabled(evaluation, method_name, *, supported=True):
+    """Whether to keep LLM-written auxiliary code (`Evaluation.allow_aux_code`)."""
+    if not getattr(evaluation, 'allow_aux_code', False):
+        return False
+    if supported:
+        return True
+    warnings.warn(f'{method_name} does not support allow_aux_code; auxiliary code written by the LLM '
+                  f'is discarded as in earlier releases.', RuntimeWarning, stacklevel=3)
+    return False
+
+
+AUX_CODE_HINT = ('\nYou may also define helper functions, classes, constants and imports at the top level '
+                 'next to the function.')
+
+
+def _aux_code_hint(enabled):
+    """Task-description suffix telling the LLM that helper code is kept (empty when disabled)."""
+    return AUX_CODE_HINT if enabled else ''
+
+
+def _require_classic_template(evaluation, method_name):
+    """Methods that evolve a single function reject templates with EVOLVE-BLOCK markers."""
+    from llm4ad.base.blocks import CodeTemplate
+    if CodeTemplate.has_markers(getattr(evaluation, 'template_program', None)):
+        raise NotImplementedError(
+            f'{method_name} only supports single-function templates; templates with EVOLVE-BLOCK markers '
+            f'are supported by HillClimb, RandSample and EoH.')

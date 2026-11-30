@@ -9,7 +9,7 @@ from ...tools.checkpoint import load_samples, restore_attempt_count
 
 from .profiler import RandSampleProfiler
 from .randsample import RandSample
-from ...base import TextFunctionProgramConverter as tfpc, Function
+from ...base import TextFunctionProgramConverter as tfpc, Function, BlockCodec, Candidate
 
 
 def _get_all_samples_and_scores(path, get_algorithm=False):
@@ -23,8 +23,15 @@ def _get_all_samples_and_scores(path, get_algorithm=False):
 
 
 def _resume_text2func(f, s, template_func: Function):
+    if isinstance(template_func, BlockCodec):  # template with EVOLVE-BLOCK regions
+        candidate = Candidate.from_text(f)
+        if candidate is None or set(candidate.blocks) != set(template_func.template.block_names):
+            candidate = template_func.seed()
+            s = None
+        candidate.score = s
+        return candidate
     temp = copy.deepcopy(template_func)
-    f = tfpc.text_to_function(f)
+    f = tfpc.text_to_function(f, allow_aux=True)
     if f is None:
         temp.body = '    pass'
         temp.score = None

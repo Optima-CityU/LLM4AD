@@ -26,7 +26,7 @@
 from __future__ import annotations
 
 from ...base.errors import FatalSearchError
-from .._runtime import (_SearchStopped, _SearchThread, _count_sample_attempt, _is_stopped, _managed_run, _raise_worker_error)
+from .._runtime import (_SearchStopped, _SearchThread, _count_sample_attempt, _is_stopped, _managed_run, _raise_worker_error, _aux_code_enabled, _aux_code_hint)
 
 import concurrent.futures
 import time
@@ -38,7 +38,7 @@ from .profiler import EoHProfiler
 from .prompt import EoHPrompt
 from .sampler import EoHSampler
 from ...base import (
-    Evaluation, LLM, Function, Program, TextFunctionProgramConverter, SecureEvaluator
+    Evaluation, LLM, Function, Program, TextFunctionProgramConverter, SecureEvaluator, BlockCodec
 )
 from ...tools.profiler import ProfilerBase
 
@@ -60,6 +60,8 @@ class EoH:
                  *,
                  resume_mode: bool = False,
                  debug_mode: bool = False,
+                 edit_format: str = 'blocks',
+                 max_edit_retries: int = 2,
                  multi_thread_or_process_eval: Literal['thread', 'process'] = 'thread',
                  **kwargs):
         """Evolutionary of Heuristics.
@@ -83,10 +85,16 @@ class EoH:
                 setting this parameter to 'process' will faster than 'thread'. However, I do not sure if this happens on all platform so I set the default to 'thread'.
                 Please note that there is one case that cannot utilize multi-core CPU: if you set 'safe_evaluate' argument in 'evaluator' to 'False',
                 and you set this argument to 'thread'.
+            edit_format     : templates with EVOLVE-BLOCK regions only: 'blocks' (rewrite blocks) or 'diff' (SEARCH/REPLACE).
+            max_edit_retries: templates with EVOLVE-BLOCK regions only: how often an answer that cannot be applied
+                              is sent back to the LLM with the error (counts as one sample attempt).
             **kwargs                    : some args pass to 'llm4ad.base.SecureEvaluator'. Such as 'fork_proc'.
         """
         self._template_program_str = evaluation.template_program
-        self._task_description_str = evaluation.task_description
+        # templates with EVOLVE-BLOCK regions evolve `Candidate`s through a codec
+        self._codec = BlockCodec.for_evaluation(evaluation, edit_format=edit_format, max_retries=max_edit_retries)
+        self._allow_aux = self._codec is None and _aux_code_enabled(evaluation, 'EoH')
+        self._task_description_str = evaluation.task_description + _aux_code_hint(self._allow_aux)
         self._max_generations = max_generations
         self._max_sample_nums = max_sample_nums
         self._pop_size = pop_size
@@ -103,17 +111,22 @@ class EoH:
         llm.debug_mode = debug_mode
         self._multi_thread_or_process_eval = multi_thread_or_process_eval
 
-        # function to be evolved
-        self._function_to_evolve: Function = TextFunctionProgramConverter.text_to_function(self._template_program_str)
-        self._function_to_evolve_name: str = self._function_to_evolve.name
-        self._template_program: Program = TextFunctionProgramConverter.text_to_program(self._template_program_str)
+        # function to be evolved (the codec plays this role for block templates)
+        if self._codec is None:
+            self._function_to_evolve: Function = TextFunctionProgramConverter.text_to_function(self._template_program_str)
+            self._function_to_evolve_name: str = self._function_to_evolve.name
+            self._template_program: Program = TextFunctionProgramConverter.text_to_program(self._template_program_str)
+        else:
+            self._function_to_evolve = self._codec
+            self._function_to_evolve_name = None
+            self._template_program = None
 
         # adjust population size
         self._adjust_pop_size()
 
         # population, sampler, and evaluator
         self._population = Population(pop_size=self._pop_size)
-        self._sampler = EoHSampler(llm, self._template_program_str)
+        self._sampler = EoHSampler(llm, self._template_program_str, allow_aux=self._allow_aux)
         self._evaluator = SecureEvaluator(evaluation, debug_mode=debug_mode, **kwargs)
         self._profiler = profiler
 
@@ -169,26 +182,36 @@ class EoH:
                       f'is not suitable, please reset it to 5.')
 
     @_count_sample_attempt
-    def _sample_evaluate_register(self, prompt):
+    def _sample_evaluate_register(self, prompt, parent=None):
         """Perform following steps:
         1. Sample an algorithm using the given prompt.
         2. Evaluate it by submitting to the process/thread pool, and get the results.
         3. Add the function to the population and register it to the profiler.
+        `parent` (block templates, m1/m2): the individual whose blocks the answer edits.
         """
         sample_start = time.time()
-        thought, func = self._sampler.get_thought_and_function(prompt)
+        if self._codec is not None:
+            thought, func = self._sampler.get_thought_and_candidate(prompt, self._codec, parent)
+        else:
+            thought, func = self._sampler.get_thought_and_function(prompt)
         sample_time = time.time() - sample_start
         if thought is None or func is None:
             return
-        # convert to Program instance
-        program = TextFunctionProgramConverter.function_to_program(func, self._template_program)
-        if program is None:
-            return
-        # evaluate
-        score, eval_time = self._evaluation_executor.submit(
-            self._evaluator.evaluate_program_record_time,
-            program
-        ).result()
+        if self._codec is not None:
+            program = self._codec.to_program(func)
+            result = self._evaluation_executor.submit(self._evaluator.evaluate_full, program).result()
+            score, eval_time = result.score, result.evaluate_time
+            func.feedback = result.feedback
+        else:
+            # convert to Program instance
+            program = TextFunctionProgramConverter.function_to_program(func, self._template_program)
+            if program is None:
+                return
+            # evaluate
+            score, eval_time = self._evaluation_executor.submit(
+                self._evaluator.evaluate_program_record_time,
+                program
+            ).result()
         # register to profiler
         func.score = score
         func.evaluate_time = eval_time
@@ -241,7 +264,7 @@ class EoH:
                     prompt = EoHPrompt.get_prompt_m1(self._task_description_str, indiv, self._function_to_evolve)
                     if self._debug_mode:
                         print(f'M1 Prompt: {prompt}')
-                    self._sample_evaluate_register(prompt)
+                    self._sample_evaluate_register(prompt, parent=indiv)
                     if not self._continue_loop():
                         break
 
@@ -251,7 +274,7 @@ class EoH:
                     prompt = EoHPrompt.get_prompt_m2(self._task_description_str, indiv, self._function_to_evolve)
                     if self._debug_mode:
                         print(f'M2 Prompt: {prompt}')
-                    self._sample_evaluate_register(prompt)
+                    self._sample_evaluate_register(prompt, parent=indiv)
                     if not self._continue_loop():
                         break
             except KeyboardInterrupt:

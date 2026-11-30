@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ...base.errors import FatalSearchError
-from .._runtime import (_managed_run)
+from .._runtime import (_managed_run, _aux_code_enabled, _require_classic_template)
 
 import concurrent.futures
 import contextlib
@@ -144,6 +144,8 @@ class HSEvo:
 
         # ----- Problem definition derived from the LLM4AD task -----
         self._template_program_str = evaluation.template_program
+        _require_classic_template(evaluation, 'HSEvo')
+        self._allow_aux = _aux_code_enabled(evaluation, 'HSEvo', supported=False)
         self._task_description_str = evaluation.task_description
         self._template_program: Program = TextFunctionProgramConverter.text_to_program(
             self._template_program_str

@@ -26,7 +26,7 @@
 from __future__ import annotations
 
 from ...base.errors import FatalSearchError
-from .._runtime import (_SearchStopped, _SearchThread, _count_sample_attempt, _is_stopped, _managed_run, _raise_worker_error)
+from .._runtime import (_SearchStopped, _SearchThread, _count_sample_attempt, _is_stopped, _managed_run, _raise_worker_error, _aux_code_enabled, _require_classic_template)
 
 import concurrent.futures
 import time
@@ -91,6 +91,8 @@ class MLES:
         # Core components for evaluation and task context
         self.evaluation_object = evaluation
         self._template_program_str = evaluation.template_program
+        _require_classic_template(evaluation, 'MLES')
+        self._allow_aux = _aux_code_enabled(evaluation, 'MLES', supported=False)
         self._task_description_str = evaluation.task_description
 
         # Evolution constraints and parameters

@@ -9,6 +9,26 @@ import re
 import warnings
 
 from llm4ad.base import TextFunctionProgramConverter as Converter
+from llm4ad.base.blocks import Candidate
+
+
+def individual_extras(individual):
+    """Extra log fields: block templates store their blocks (classic records are unchanged)."""
+    if isinstance(individual, Candidate):
+        return {'format_version': 2, 'blocks': dict(individual.blocks), 'feedback': individual.feedback}
+    return {}
+
+
+def individual_from_record(text, row=None):
+    """Rebuild a logged individual: a `Candidate` if the record has blocks, else a `Function`."""
+    if isinstance(row, dict) and 'blocks' in row:
+        blocks = row['blocks']
+        if not isinstance(blocks, dict) or not blocks or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in blocks.items()):
+            raise ValueError('Invalid blocks in sample record')
+        feedback = row.get('feedback')
+        return Candidate(blocks=dict(blocks), feedback=feedback if isinstance(feedback, str) else None)
+    return Converter.text_to_function(text, allow_aux=True)
 
 
 def latest_snapshot(log_dir, directory='population', prefix='pop'):
@@ -36,7 +56,7 @@ def restore_population(population_class, log_dir, pop_size, *, init_pop_size=Non
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get('function'), str) or 'score' not in row:
             raise ValueError('Invalid population record')
-        function = Converter.text_to_function(row['function'])
+        function = individual_from_record(row['function'], row)
         if function is None:
             raise ValueError('Invalid function in population snapshot')
         score = row['score']
@@ -57,7 +77,8 @@ def restore_population(population_class, log_dir, pop_size, *, init_pop_size=Non
         if program is not None and not isinstance(program, str):
             raise ValueError('Invalid program in population snapshot')
         if not program:
-            program = Converter.function_to_program(function, template_program) if template_program is not None else str(function)
+            program = Converter.function_to_program(function, template_program) \
+                if template_program is not None and not isinstance(function, Candidate) else str(function)
         if program is None:
             raise ValueError('Population function is incompatible with the template')
         function.entire_code = str(program)
