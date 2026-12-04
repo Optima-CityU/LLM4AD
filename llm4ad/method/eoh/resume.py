@@ -10,7 +10,7 @@ from ...tools.checkpoint import load_samples, latest_snapshot, restore_populatio
 from .eoh import EoH
 from .profiler import EoHProfiler
 from .population import Population
-from ...base import TextFunctionProgramConverter as tfpc, Function
+from ...base import TextFunctionProgramConverter as tfpc, Function, BlockCodec, Candidate
 
 
 def _get_latest_pop_json(log_path: str):
@@ -32,8 +32,15 @@ def _resume_pop(log_path: str, pop_size, template_program=None) -> Population:
 
 
 def _resume_text2func(f, s, template_func: Function):
+    if isinstance(template_func, BlockCodec):  # template with EVOLVE-BLOCK regions
+        candidate = Candidate.from_text(f)
+        if candidate is None or set(candidate.blocks) != set(template_func.template.block_names):
+            candidate = template_func.seed()
+            s = None
+        candidate.score = s
+        return candidate
     temp = copy.deepcopy(template_func)
-    f = tfpc.text_to_function(f)
+    f = tfpc.text_to_function(f, allow_aux=True)
     if f is None:
         temp.body = '    pass'
         temp.score = None
@@ -62,6 +69,10 @@ def resume_eoh(eoh: EoH, path):
     log_path = path
     # resume program database
     pop = _resume_pop(log_path, eoh._pop_size, template_program=eoh._template_program)
+    if eoh._codec is not None:
+        names = set(eoh._codec.template.block_names)
+        if any(not isinstance(c, Candidate) or set(c.blocks) != names for c in pop.population):
+            raise ValueError('The population snapshot does not match the EVOLVE-BLOCK regions of the template')
     eoh._population = pop
     # resume profiler
     template_func = eoh._function_to_evolve

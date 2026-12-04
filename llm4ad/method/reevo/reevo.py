@@ -24,7 +24,7 @@
 from __future__ import annotations
 
 from ...base.errors import FatalSearchError
-from .._runtime import (_SearchStopped, _SearchThread, _count_sample_attempt, _is_stopped, _managed_run, _raise_worker_error)
+from .._runtime import (_SearchStopped, _SearchThread, _count_sample_attempt, _is_stopped, _managed_run, _raise_worker_error, _aux_code_enabled, _require_classic_template, _aux_code_hint)
 
 import concurrent.futures
 import time
@@ -77,7 +77,9 @@ class ReEvo:
             **kwargs        : some args pass to 'llm4ad.base.SecureEvaluator'. Such as 'fork_proc'.
         """
         self._template_program_str = evaluation.template_program
-        self._task_description_str = evaluation.task_description
+        _require_classic_template(evaluation, 'ReEvo')
+        self._allow_aux = _aux_code_enabled(evaluation, 'ReEvo', supported=True)
+        self._task_description_str = evaluation.task_description + _aux_code_hint(self._allow_aux)
         self._max_sample_nums = max_sample_nums
         self._pop_size = pop_size
         self._mutation_rate = mutation_rate
@@ -98,7 +100,7 @@ class ReEvo:
 
         # population, sampler, and evaluator
         self._population = Population(pop_size=self._pop_size)
-        self._sampler = SampleTrimmer(llm)
+        self._sampler = SampleTrimmer(llm, trim=not self._allow_aux)
         self._evaluator = SecureEvaluator(evaluation, debug_mode=debug_mode, **kwargs)
         self._profiler = profiler
 
@@ -129,7 +131,10 @@ class ReEvo:
         """
         sample_start = time.time()
         func = self._sampler.draw_sample(prompt)
-        func = SampleTrimmer.sample_to_function(func, self._template_program)
+        if self._allow_aux:
+            func = SampleTrimmer.sample_to_function_with_aux(func, self._template_program)
+        else:
+            func = SampleTrimmer.sample_to_function(func, self._template_program)
         sample_time = time.time() - sample_start
         if func is None:
             return

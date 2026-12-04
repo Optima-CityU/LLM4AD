@@ -5,6 +5,267 @@ Generated from the checked-out source. Optional packages are not imported.
 All top-level public classes/functions and public methods are indexed.
 Signatures are complete; missing docstrings remain visible as documentation gaps.
 
+llm4ad.base._pyutil
+-------------------
+
+fenced_blocks
+~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Return the contents of Markdown code fences (non-Python languages excluded).
+
+.. code-block:: text
+
+    fenced_blocks(text: str) -> List[str]
+
+strip_leading_prose
+~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Drop lines before the first line that looks like top-level Python code.
+
+.. code-block:: text
+
+    strip_leading_prose(text: str) -> str
+
+parse_leniently
+~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Parse `code`, cutting trailing lines (e.g. explanations) until it parses.
+
+    Returns (tree, parsed_code) or (None, '') if nothing parses.
+
+.. code-block:: text
+
+    parse_leniently(code: str) -> Tuple[Optional[ast.Module], str]
+
+statement_source
+~~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Full source lines of a top-level statement, including decorators.
+
+.. code-block:: text
+
+    statement_source(lines: List[str], node: ast.stmt) -> str
+
+import_bindings
+~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Map each name bound by an import statement to (module, attribute).
+
+.. code-block:: text
+
+    import_bindings(node: ast.stmt) -> Dict[str, Tuple[str, str]]
+
+scope_bindings
+~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Every (name, import binding or None) a top-level statement binds in the module namespace.
+
+    Nested statements (`if`, `try`, `for`, `with`, ...) and walrus expressions are included;
+    function, class, lambda and comprehension bodies (their own scopes) are not.
+
+.. code-block:: text
+
+    scope_bindings(node: ast.AST) -> List[Tuple[str, Optional[Tuple[str, str]]]]
+
+bound_names
+~~~~~~~~~~~
+
+.. code-block:: text
+
+    Names a top-level statement binds in the module namespace (see `scope_bindings`).
+
+.. code-block:: text
+
+    bound_names(node: ast.AST) -> Set[str]
+
+module_bindings
+~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    (all names bound in the module namespace, import bindings) of a module.
+
+.. code-block:: text
+
+    module_bindings(tree: ast.Module) -> Tuple[Set[str], Dict[str, Tuple[str, str]]]
+
+has_star_import
+~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Whether the statement is `from module import *`.
+
+.. code-block:: text
+
+    has_star_import(node: ast.stmt) -> bool
+
+dedupe_imports
+~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Remove aliases that repeat an identical protected import.
+
+    Returns (remaining statement source or None, names that conflict with protected names).
+
+.. code-block:: text
+
+    dedupe_imports(node: ast.stmt, protected: Set[str], imports: Dict[str, Tuple[str, str]]) -> Tuple[Optional[str], Set[str]]
+
+llm4ad.base.blocks
+------------------
+
+CodeTemplate
+~~~~~~~~~~~~
+
+.. code-block:: text
+
+    class CodeTemplate()
+
+.. code-block:: text
+
+    segments: Tuple[Tuple[Optional[str], str], ...]
+    entry_point: Tuple[str, ...]
+
+.. code-block:: text
+
+    A program split into fixed segments and named editable blocks.
+
+    `segments` alternates fixed text (block name None) and block default content.
+
+.. code-block:: text
+
+    CodeTemplate.has_markers(source: str | Any) -> bool
+
+.. code-block:: text
+
+    Whether `source` is a string containing EVOLVE-BLOCK marker lines.
+
+.. code-block:: text
+
+    CodeTemplate.parse(cls, source: str, entry_point: Union[str, Sequence[str], None]=None) -> 'CodeTemplate'
+
+.. code-block:: text
+
+    Parse and validate a template; raises ValueError with the reason if it is invalid.
+
+    Without `entry_point`, the entry is the only function in the fixed code, or the
+    only function of the program if the fixed code defines none.
+
+.. code-block:: text
+
+    CodeTemplate.from_single_function(cls, source: str) -> 'CodeTemplate'
+
+.. code-block:: text
+
+    Wrap the only top-level function of a marker-free template into block `main`.
+
+.. code-block:: text
+
+    CodeTemplate.block_names(self) -> Tuple[str, ...]
+
+.. code-block:: text
+
+    Block names in template order.
+
+.. code-block:: text
+
+    CodeTemplate.default_blocks(self) -> Dict[str, str]
+
+.. code-block:: text
+
+    The block contents written in the template.
+
+.. code-block:: text
+
+    CodeTemplate.fixed_code(self) -> str
+
+.. code-block:: text
+
+    All code outside the blocks.
+
+.. code-block:: text
+
+    CodeTemplate.fixed_bindings(self) -> Tuple[Set[str], Dict[str, Tuple[str, str]]]
+
+.. code-block:: text
+
+    (names bound by the fixed code, its import bindings).
+
+.. code-block:: text
+
+    CodeTemplate.render(self, blocks: Mapping[str, str], *, markers: bool=False) -> str
+
+.. code-block:: text
+
+    The full program. Blocks missing from `blocks` keep their template content.
+
+.. code-block:: text
+
+    CodeTemplate.view(self, blocks: Mapping[str, str], *, fixed: str='full') -> str
+
+.. code-block:: text
+
+    The program as shown to the LLM: blocks with markers, fixed code in full or redacted.
+
+.. code-block:: text
+
+    CodeTemplate.check(self, blocks: Mapping[str, str], *, max_chars: Optional[int]=None) -> Optional[str]
+
+.. code-block:: text
+
+    Return an error message for the LLM, or None if `blocks` form a valid program.
+
+Candidate
+~~~~~~~~~
+
+.. code-block:: text
+
+    class Candidate()
+
+.. code-block:: text
+
+    blocks: Dict[str, str]
+    score: Any = None
+    algorithm: str = ''
+    operator: Optional[str] = 'Unknown'
+    feedback: Optional[str] = None
+    sample_time: Optional[float] = None
+    evaluate_time: Optional[float] = None
+
+.. code-block:: text
+
+    An individual of a block template: the content of every editable block plus metadata.
+
+.. code-block:: text
+
+    Candidate.to_program(self, template: CodeTemplate) -> str
+
+.. code-block:: text
+
+    The executable program (without markers).
+
+.. code-block:: text
+
+    Candidate.from_text(cls, text: str) -> Optional['Candidate']
+
+.. code-block:: text
+
+    Inverse of `str(candidate)` (used when a log has no `blocks` field).
+
 llm4ad.base.code
 ----------------
 
@@ -26,6 +287,7 @@ Function
     evaluate_time: float | None = None
     sample_time: float | None = None
     operator: str | None = 'Unknown'
+    auxiliary: str | None = None
 
 .. code-block:: text
 
@@ -102,12 +364,16 @@ TextFunctionProgramConverter
 
 .. code-block:: text
 
-    TextFunctionProgramConverter.text_to_function(cls, program_str: str) -> Function | None
+    TextFunctionProgramConverter.text_to_function(cls, program_str: str, *, allow_aux: bool=False) -> Function | None
 
 .. code-block:: text
 
     Returns Function object by parsing input text using Python AST.
 
+    With ``allow_aux=True`` the text is read as ``str(Function)`` of a function with
+    auxiliary code: the last top-level function is the function itself and all code
+    before it becomes ``Function.auxiliary``. This is the inverse of ``str(Function)``
+    and is used when restoring logged individuals.
 
 .. code-block:: text
 
@@ -124,6 +390,131 @@ TextFunctionProgramConverter
 .. code-block:: text
 
     Documentation gap: no method docstring is present.
+
+llm4ad.base.edit
+----------------
+
+EditError
+~~~~~~~~~
+
+.. code-block:: text
+
+    class EditError(Exception)
+
+.. code-block:: text
+
+    A response that cannot be applied; the message is written for the LLM.
+
+Editor
+~~~~~~
+
+.. code-block:: text
+
+    class Editor()
+
+.. code-block:: text
+
+    Apply LLM responses in the 'blocks' or 'diff' format to the blocks of a `CodeTemplate`.
+
+.. code-block:: text
+
+    Editor.__init__(self, template: CodeTemplate, *, max_code_chars: Optional[int]=100000)
+
+.. code-block:: text
+
+    Documentation gap: no method docstring is present.
+
+.. code-block:: text
+
+    Editor.instructions(self, fmt: str) -> str
+
+.. code-block:: text
+
+    Prompt text describing the answer format `fmt`.
+
+.. code-block:: text
+
+    Editor.apply(self, response: str, fmt: str, parent: Optional[Candidate]=None) -> Candidate
+
+.. code-block:: text
+
+    Return the edited candidate or raise `EditError` explaining what was wrong.
+
+BlockCodec
+~~~~~~~~~~
+
+.. code-block:: text
+
+    class BlockCodec()
+
+.. code-block:: text
+
+    Everything a search method needs to evolve a block template.
+
+    Args:
+        template_program: template source with EVOLVE-BLOCK markers.
+        entry_point     : name(s) the evaluator receives as `callable_func`; inferred when None.
+        edit_format     : 'blocks' or 'diff'.
+        max_retries     : how many times a response that cannot be applied is sent back to the LLM.
+        fixed_view      : 'full' shows the fixed code to the LLM; 'redacted' shows only signatures.
+
+.. code-block:: text
+
+    BlockCodec.__init__(self, template_program: str, *, entry_point: Union[str, Sequence[str], None]=None, edit_format: str=BLOCKS, max_retries: int=2, fixed_view: str='full', max_code_chars: Optional[int]=100000)
+
+.. code-block:: text
+
+    Parse the template (raises ValueError if it is invalid).
+
+.. code-block:: text
+
+    BlockCodec.for_evaluation(cls, evaluation, **kwargs) -> Optional['BlockCodec']
+
+.. code-block:: text
+
+    A codec if the evaluation's template has EVOLVE-BLOCK markers, else None.
+
+.. code-block:: text
+
+    BlockCodec.seed(self) -> Candidate
+
+.. code-block:: text
+
+    A candidate with the template's own block contents.
+
+.. code-block:: text
+
+    BlockCodec.to_program(self, candidate: Candidate) -> str
+
+.. code-block:: text
+
+    The executable program of `candidate`.
+
+.. code-block:: text
+
+    BlockCodec.view(self, candidate: Optional[Candidate]=None) -> str
+
+.. code-block:: text
+
+    The program shown to the LLM (the template if `candidate` is None).
+
+.. code-block:: text
+
+    BlockCodec.instructions(self) -> str
+
+.. code-block:: text
+
+    Prompt text describing the configured answer format.
+
+.. code-block:: text
+
+    BlockCodec.sample(self, llm, prompt: Union[str, List[Dict[str, str]]], parent: Optional[Candidate]=None) -> Tuple[Optional[Candidate], str]
+
+.. code-block:: text
+
+    Query `llm` and apply the response; on failure explain the error and ask again.
+
+    Returns (candidate or None, the last response). `sample_time` covers all attempts.
 
 llm4ad.base.errors
 ------------------
@@ -186,6 +577,29 @@ ReplayBackendError
 llm4ad.base.evaluate
 --------------------
 
+EvalResult
+~~~~~~~~~~
+
+.. code-block:: text
+
+    class EvalResult()
+
+.. code-block:: text
+
+    score: Any = None
+    feedback: Optional[str] = None
+    metrics: Optional[Dict[str, Any]] = None
+    evaluate_time: Optional[float] = None
+
+.. code-block:: text
+
+    Detailed evaluation result.
+
+    `Evaluation.evaluate_program` may return an `EvalResult` instead of a plain score to
+    pass extra information on. `SecureEvaluator.evaluate_full` always returns one; when the
+    program fails, `score` is None and `feedback` holds the error (e.g. the traceback),
+    which methods can show to the LLM.
+
 Evaluation
 ~~~~~~~~~~
 
@@ -199,11 +613,15 @@ Evaluation
 
 .. code-block:: text
 
-    Evaluation.__init__(self, template_program: str | Program, task_description: str='', use_numba_accelerate: bool=False, use_protected_div: bool=False, protected_div_delta: float=1e-05, random_seed: int | None=None, timeout_seconds: int | float=None, *, exec_code: bool=True, safe_evaluate: bool=True, daemon_eval_process: bool=False, fork_proc: Literal['auto'] | bool='auto')
+    Evaluation.__init__(self, template_program: str | Program, task_description: str='', use_numba_accelerate: bool=False, use_protected_div: bool=False, protected_div_delta: float=1e-05, random_seed: int | None=None, timeout_seconds: int | float=None, *, exec_code: bool=True, safe_evaluate: bool=True, daemon_eval_process: bool=False, fork_proc: Literal['auto'] | bool='auto', entry_point: str | Sequence[str] | None=None, allow_aux_code: bool=False)
 
 .. code-block:: text
 
     Evaluation interface for executing generated code.
+
+    The template is either a single function (classic mode) or a program with
+    ``# EVOLVE-BLOCK-START [name]`` / ``# EVOLVE-BLOCK-END`` regions that methods
+    supporting block templates may edit (see `llm4ad.base.blocks`).
     Args:
         use_numba_accelerate: Wrap the function with '@numba.jit(nopython=True)'.
         use_protected_div   : Modify 'a / b' => 'a / (b + delta)'. Maybe useful for mathematical tasks.
@@ -221,6 +639,12 @@ Evaluation
             you can not create new processes.
         fork_proc           : This arg is valid when safe_evaluate=True, which determines to 'fork' process or 'spawn' a safe process.
             If set to 'auto', the process creating method will depend on OS. Set to 'True' to use 'fork', 'False' to use 'spawn'.
+        entry_point         : Top-level name(s) passed to `evaluate_program` as `callable_func` (a function or a
+            class; a tuple of objects for several names). Defaults to the template function, or for block
+            templates to the only function in the fixed code.
+        allow_aux_code      : Classic mode only. Keep the imports, helper functions, classes and constants the
+            LLM writes next to the function (stored in `Function.auxiliary`). Off by default so that results
+            stay comparable with earlier releases. Not supported by FunSearch.
 
     -Assume that: use_numba_accelerate=True, self.use_protected_div=True, and self.random_seed=2024.
     -The original function:
@@ -258,8 +682,9 @@ Evaluation
     Args:
         program_str: The function in string. You can _ignore this argument when implementation. (See below).
         callable_func: The callable heuristic function. You can call it using `callable_func(args, kwargs)`.
+            It is the object named by `entry_point` (a function or a class, or a tuple for several names).
     Return:
-        Returns the fitness value.
+        Returns the fitness value, or an `EvalResult` to also return feedback/metrics.
 
     Assume that: self.use_numba_accelerate = True, self.use_protected_div = True,
     and self.random_seed = 2024, the argument 'function_str' will be something like below:
@@ -308,7 +733,7 @@ SecureEvaluator
 
 .. code-block:: text
 
-    Documentation gap: no method docstring is present.
+    Return the score of `program`, or None if it fails.
 
 .. code-block:: text
 
@@ -317,6 +742,14 @@ SecureEvaluator
 .. code-block:: text
 
     Documentation gap: no method docstring is present.
+
+.. code-block:: text
+
+    SecureEvaluator.evaluate_full(self, program: str | Program, **kwargs) -> EvalResult
+
+.. code-block:: text
+
+    Return an `EvalResult`; on failure `feedback` explains the error (for the LLM).
 
 llm4ad.base.modify_code
 -----------------------
@@ -546,11 +979,12 @@ SampleTrimmer
 
 .. code-block:: text
 
-    SampleTrimmer.__init__(self, llm: LLM)
+    SampleTrimmer.__init__(self, llm: LLM, *, trim: bool=True)
 
 .. code-block:: text
 
-    Documentation gap: no method docstring is present.
+    Args:
+    trim: if False, never trim responses (the raw response is needed to keep auxiliary code).
 
 .. code-block:: text
 
@@ -623,6 +1057,30 @@ SampleTrimmer
 
     Convert the generated content (with redundant component)
     to a Function instance. If the convert fails, return None.
+
+.. code-block:: text
+
+    SampleTrimmer.response_to_function(cls, response: str, template_program: str | Program, *, allow_aux: bool=False) -> Function | None
+
+.. code-block:: text
+
+    Convert a raw LLM response to a Function (keeping auxiliary code if `allow_aux`).
+
+.. code-block:: text
+
+    SampleTrimmer.sample_to_function_with_aux(cls, generated: str, template_program: str | Program) -> Function | None
+
+.. code-block:: text
+
+    Like `sample_to_function`, but keeps the top-level helper code the LLM wrote.
+
+    `generated` should be the raw (untrimmed) response. The target function is chosen by
+    name (exact, then the highest `<name>_v<k>`, then the last top-level function). Other
+    top-level imports, functions, classes and assignments become `Function.auxiliary`;
+    statements of other kinds (prints, `if __name__ == ...`, loops) are dropped.
+    Imports and statements identical to the template's are removed. The sample is rejected
+    (None) if the auxiliary code rebinds a name defined by the template (e.g. a different `np`).
+    Responses without a top-level function (body-only completions) use the classic path.
 
 .. code-block:: text
 
@@ -728,7 +1186,7 @@ EoH
 
 .. code-block:: text
 
-    EoH.__init__(self, llm: LLM, evaluation: Evaluation, profiler: ProfilerBase=None, max_generations: Optional[int]=10, max_sample_nums: Optional[int]=100, pop_size: Optional[int]=5, selection_num=2, use_e2_operator: bool=True, use_m1_operator: bool=True, use_m2_operator: bool=True, num_samplers: int=1, num_evaluators: int=1, *, resume_mode: bool=False, debug_mode: bool=False, multi_thread_or_process_eval: Literal['thread', 'process']='thread', **kwargs)
+    EoH.__init__(self, llm: LLM, evaluation: Evaluation, profiler: ProfilerBase=None, max_generations: Optional[int]=10, max_sample_nums: Optional[int]=100, pop_size: Optional[int]=5, selection_num=2, use_e2_operator: bool=True, use_m1_operator: bool=True, use_m2_operator: bool=True, num_samplers: int=1, num_evaluators: int=1, *, resume_mode: bool=False, debug_mode: bool=False, edit_format: str='blocks', max_edit_retries: int=2, multi_thread_or_process_eval: Literal['thread', 'process']='thread', **kwargs)
 
 .. code-block:: text
 
@@ -753,6 +1211,9 @@ EoH
             setting this parameter to 'process' will faster than 'thread'. However, I do not sure if this happens on all platform so I set the default to 'thread'.
             Please note that there is one case that cannot utilize multi-core CPU: if you set 'safe_evaluate' argument in 'evaluator' to 'False',
             and you set this argument to 'thread'.
+        edit_format     : templates with EVOLVE-BLOCK regions only: 'blocks' (rewrite blocks) or 'diff' (SEARCH/REPLACE).
+        max_edit_retries: templates with EVOLVE-BLOCK regions only: how often an answer that cannot be applied
+                          is sent back to the LLM with the error (counts as one sample attempt).
         **kwargs                    : some args pass to 'llm4ad.base.SecureEvaluator'. Such as 'fork_proc'.
 
 .. code-block:: text
@@ -944,7 +1405,8 @@ EoHPrompt
 
 .. code-block:: text
 
-    Documentation gap: no docstring is present in this source definition.
+    EoH prompts. `template_function` is the template Function (classic mode) or a
+    `BlockCodec` (templates with EVOLVE-BLOCK regions); classic prompts are unchanged.
 
 .. code-block:: text
 
@@ -964,7 +1426,7 @@ EoHPrompt
 
 .. code-block:: text
 
-    EoHPrompt.get_prompt_i1(cls, task_prompt: str, template_function: Function)
+    EoHPrompt.get_prompt_i1(cls, task_prompt: str, template_function: Function | BlockCodec)
 
 .. code-block:: text
 
@@ -972,7 +1434,7 @@ EoHPrompt
 
 .. code-block:: text
 
-    EoHPrompt.get_prompt_e1(cls, task_prompt: str, indivs: List[Function], template_function: Function)
+    EoHPrompt.get_prompt_e1(cls, task_prompt: str, indivs: List[Function], template_function: Function | BlockCodec)
 
 .. code-block:: text
 
@@ -980,7 +1442,7 @@ EoHPrompt
 
 .. code-block:: text
 
-    EoHPrompt.get_prompt_e2(cls, task_prompt: str, indivs: List[Function], template_function: Function)
+    EoHPrompt.get_prompt_e2(cls, task_prompt: str, indivs: List[Function], template_function: Function | BlockCodec)
 
 .. code-block:: text
 
@@ -988,7 +1450,7 @@ EoHPrompt
 
 .. code-block:: text
 
-    EoHPrompt.get_prompt_m1(cls, task_prompt: str, indi: Function, template_function: Function)
+    EoHPrompt.get_prompt_m1(cls, task_prompt: str, indi: Function, template_function: Function | BlockCodec)
 
 .. code-block:: text
 
@@ -996,7 +1458,7 @@ EoHPrompt
 
 .. code-block:: text
 
-    EoHPrompt.get_prompt_m2(cls, task_prompt: str, indi: Function, template_function: Function)
+    EoHPrompt.get_prompt_m2(cls, task_prompt: str, indi: Function, template_function: Function | BlockCodec)
 
 .. code-block:: text
 
@@ -1032,7 +1494,7 @@ EoHSampler
 
 .. code-block:: text
 
-    EoHSampler.__init__(self, llm: LLM, template_program: str | Program)
+    EoHSampler.__init__(self, llm: LLM, template_program: str | Program, *, allow_aux: bool=False)
 
 .. code-block:: text
 
@@ -1045,6 +1507,16 @@ EoHSampler
 .. code-block:: text
 
     Documentation gap: no method docstring is present.
+
+.. code-block:: text
+
+    EoHSampler.get_thought_and_candidate(self, prompt: str, codec: BlockCodec, parent: Candidate | None=None) -> Tuple[str | None, Candidate | None]
+
+.. code-block:: text
+
+    Block templates: sample (retrying answers that cannot be applied) and extract the thought.
+
+    The answer edits `parent`'s blocks, or the template's if `parent` is None.
 
 .. code-block:: text
 
@@ -1427,7 +1899,7 @@ HillClimb
 
 .. code-block:: text
 
-    HillClimb.__init__(self, llm: LLM, evaluation: Evaluation, profiler: HillClimbProfiler=None, max_sample_nums: Optional[int]=20, num_samplers: int=4, num_evaluators: int=4, *, resume_mode: bool=False, debug_mode: bool=False, multi_thread_or_process_eval: Literal['thread', 'process']='thread', **kwargs)
+    HillClimb.__init__(self, llm: LLM, evaluation: Evaluation, profiler: HillClimbProfiler=None, max_sample_nums: Optional[int]=20, num_samplers: int=4, num_evaluators: int=4, *, resume_mode: bool=False, debug_mode: bool=False, multi_thread_or_process_eval: Literal['thread', 'process']='thread', edit_format: str='diff', max_edit_retries: int=2, **kwargs)
 
 .. code-block:: text
 
@@ -1446,6 +1918,9 @@ HillClimb
             setting this parameter to 'process' will faster than 'thread'. However, I do not sure if this happens on all platform so I set the default to 'thread'.
             Please note that there is one case that cannot utilize multi-core CPU: if you set 'safe_evaluate' argument in 'evaluator' to 'False',
             and you set this argument to 'thread'.
+        edit_format     : templates with EVOLVE-BLOCK regions only: 'diff' (SEARCH/REPLACE) or 'blocks'.
+        max_edit_retries: templates with EVOLVE-BLOCK regions only: how often an answer that cannot be applied
+                          is sent back to the LLM with the error (counts as one sample attempt).
         **kwargs        : some args pass to 'llm4ad.base.SecureEvaluator'. Such as 'fork_proc'.
 
 .. code-block:: text
@@ -3023,7 +3498,7 @@ MASampler
 
 .. code-block:: text
 
-    MASampler.__init__(self, llm: LLM, template_program: str | Program)
+    MASampler.__init__(self, llm: LLM, template_program: str | Program, *, allow_aux: bool=False)
 
 .. code-block:: text
 
@@ -3355,7 +3830,7 @@ MEoHSampler
 
 .. code-block:: text
 
-    MEoHSampler.__init__(self, llm: LLM, template_program: str | Program)
+    MEoHSampler.__init__(self, llm: LLM, template_program: str | Program, *, allow_aux: bool=False)
 
 .. code-block:: text
 
@@ -4220,7 +4695,7 @@ MOEADSampler
 
 .. code-block:: text
 
-    MOEADSampler.__init__(self, llm: LLM, template_program: str | Program)
+    MOEADSampler.__init__(self, llm: LLM, template_program: str | Program, *, allow_aux: bool=False)
 
 .. code-block:: text
 
@@ -4544,7 +5019,7 @@ NSGA2Sampler
 
 .. code-block:: text
 
-    NSGA2Sampler.__init__(self, llm: LLM, template_program: str | Program)
+    NSGA2Sampler.__init__(self, llm: LLM, template_program: str | Program, *, allow_aux: bool=False)
 
 .. code-block:: text
 
@@ -5270,7 +5745,7 @@ RandSample
 
 .. code-block:: text
 
-    RandSample.__init__(self, llm: LLM, evaluation: Evaluation, profiler: RandSampleProfiler=None, num_samplers: int=4, num_evaluators: int=4, max_sample_nums: Optional[int]=20, *, resume_mode: bool=False, debug_mode: bool=False, multi_thread_or_process_eval: Literal['thread', 'process']='thread', **kwargs)
+    RandSample.__init__(self, llm: LLM, evaluation: Evaluation, profiler: RandSampleProfiler=None, num_samplers: int=4, num_evaluators: int=4, max_sample_nums: Optional[int]=20, *, resume_mode: bool=False, debug_mode: bool=False, multi_thread_or_process_eval: Literal['thread', 'process']='thread', edit_format: str='blocks', max_edit_retries: int=2, **kwargs)
 
 .. code-block:: text
 
@@ -5289,6 +5764,9 @@ RandSample
             setting this parameter to 'process' will faster than 'thread'. However, I do not sure if this happens on all platform so I set the default to 'thread'.
             Please note that there is one case that cannot utilize multi-core CPU: if you set 'safe_evaluate' argument in 'evaluator' to 'False',
             and you set this argument to 'thread'.
+        edit_format     : templates with EVOLVE-BLOCK regions only: 'blocks' (rewrite blocks) or 'diff' (SEARCH/REPLACE).
+        max_edit_retries: templates with EVOLVE-BLOCK regions only: how often an answer that cannot be applied
+                          is sent back to the LLM with the error (counts as one sample attempt).
         **kwargs        : some args pass to 'llm4ad.base.SecureEvaluator'. Such as 'fork_proc'.
 
 .. code-block:: text
@@ -11570,6 +12048,71 @@ GetData
         - flow_matrix: A 2D numpy array representing the flow between facilities.
         - distance_matrix: A 2D numpy array representing the distance between locations.
 
+llm4ad.task.optimization.sampler_design.evaluation
+--------------------------------------------------
+
+target_density
+~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Unnormalized target density with peaks at x = -1 and x = 1.
+
+.. code-block:: text
+
+    target_density(x)
+
+SamplerDesignEvaluation
+~~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    class SamplerDesignEvaluation(Evaluation)
+
+.. code-block:: text
+
+    Evaluator for designing a sampler of a simple two-peak density.
+
+.. code-block:: text
+
+    SamplerDesignEvaluation.__init__(self, timeout_seconds=30, n_samples=10000, n_runs=3, max_uniforms_per_sample=100, **kwargs)
+
+.. code-block:: text
+
+    Documentation gap: no method docstring is present.
+
+.. code-block:: text
+
+    SamplerDesignEvaluation.evaluate_program(self, program_str: str, callable_func: callable) -> Any | None
+
+.. code-block:: text
+
+    Documentation gap: no method docstring is present.
+
+.. code-block:: text
+
+    SamplerDesignEvaluation.ks_distance(self, samples: np.ndarray) -> float
+
+.. code-block:: text
+
+    Kolmogorov-Smirnov distance between the samples and the target distribution.
+
+.. code-block:: text
+
+    SamplerDesignEvaluation.run_sampler(self, eva: callable, seed: int)
+
+.. code-block:: text
+
+    Run the sampler once; return (samples, uniforms used) or None if the output is invalid.
+
+.. code-block:: text
+
+    SamplerDesignEvaluation.evaluate(self, eva: callable) -> float | None
+
+.. code-block:: text
+
+    Documentation gap: no method docstring is present.
+
 llm4ad.task.optimization.set_cover_construct.evaluation
 -------------------------------------------------------
 
@@ -16904,6 +17447,28 @@ SSEvaluation
 
 llm4ad.tools.checkpoint
 -----------------------
+
+individual_extras
+~~~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Extra log fields: block templates store their blocks (classic records are unchanged).
+
+.. code-block:: text
+
+    individual_extras(individual)
+
+individual_from_record
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: text
+
+    Rebuild a logged individual: a `Candidate` if the record has blocks, else a `Function`.
+
+.. code-block:: text
+
+    individual_from_record(text, row=None)
 
 latest_snapshot
 ~~~~~~~~~~~~~~~

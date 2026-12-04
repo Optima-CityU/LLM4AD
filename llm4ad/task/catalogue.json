@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "counting_rule": "One Evaluation subclass = one interface; equations and instances are separate.",
-  "interface_count": 66,
+  "interface_count": 67,
   "suite_interfaces": {
-    "Other": 29,
+    "Other": 30,
     "CO-Bench": 36,
     "Feynman SRSD": 1
   },
@@ -734,6 +734,19 @@
       "counting_unit": "task interface",
       "signature": "self, timeout_seconds=60, n_facilities=20, n_instance=8, **kwargs",
       "description_from_source": "\nThe task is to assign a set of facilities to a set of locations in such a way that the total cost of interactions between facilities is minimized.\n",
+      "verified_semantics": null,
+      "semantic_review": "pending manual review"
+    },
+    {
+      "id": "optimization/sampler_design",
+      "class": "SamplerDesignEvaluation",
+      "module": "llm4ad.task.optimization.sampler_design.evaluation",
+      "source_file": "llm4ad/task/optimization/sampler_design/evaluation.py",
+      "title": "sampler design",
+      "suite": null,
+      "counting_unit": "task interface",
+      "signature": "self, timeout_seconds=30, n_samples=10000, n_runs=3, max_uniforms_per_sample=100, **kwargs",
+      "description_from_source": "Design a sampling algorithm for the one-dimensional target density p(x) proportional to exp(-4 * (x**2 - 1)**2), which has two peaks at x = -1 and x = 1. The algorithm may only use the provided uniform(k) function as its source of randomness. The samples must follow the target distribution, and the algorithm should use as few uniform random numbers per sample as possible.",
       "verified_semantics": null,
       "semantic_review": "pending manual review"
     },

@@ -2,7 +2,7 @@
 
 Generated from source by `scripts/build_task_catalogue.py`.
 
-There are **66 task interfaces**, including **36 CO-Bench interfaces** and **120 registered Feynman equation definitions** behind the Feynman interface. These are different counting units.
+There are **67 task interfaces**, including **36 CO-Bench interfaces** and **120 registered Feynman equation definitions** behind the Feynman interface. These are different counting units.
 
 The earlier “100+ tasks” description includes wrapped external suites; it must not be read as 100+ independently implemented native task interfaces. Dataset instances, equation IDs and parameter variations are not added to the interface count.
 
@@ -66,6 +66,7 @@ This inventory does not certify semantic correctness or dataset licensing. Rows 
 | `optimization/ovrp_construct` | `OVRPEvaluation` | Other | pending manual review |
 | `optimization/pymoo_moead` | `MOEAD_PYMOO_Evaluation` | Other | checked against evaluator |
 | `optimization/qap_construct` | `QAPEvaluation` | Other | pending manual review |
+| `optimization/sampler_design` | `SamplerDesignEvaluation` | Other | pending manual review |
 | `optimization/set_cover_construct` | `SCPEvaluation` | Other | checked against evaluator |
 | `optimization/tsp_construct` | `TSPEvaluation` | Other | pending manual review |
 | `optimization/tsp_gls_2O` | `TSP_GLS_2O_Evaluation` | Other | pending manual review |

@@ -10,6 +10,7 @@ from typing import List, Dict, Optional
 from .population import Population
 from ...base import Function
 from ...tools.profiler import TensorboardProfiler, ProfilerBase, WandBProfiler
+from ...tools.checkpoint import individual_extras
 
 
 class EoHProfiler(ProfilerBase):
@@ -54,6 +55,7 @@ class EoHProfiler(ProfilerBase):
                     'function': str(f),
                     'score': f.score
                 }
+                f_json.update(individual_extras(f))
                 funcs_json.append(f_json)
             path = os.path.join(self._ckpt_dir, f'pop_{pop.generation}.json')
             with open(path, 'w', encoding='utf-8') as json_file:
@@ -83,6 +85,7 @@ class EoHProfiler(ProfilerBase):
             'score': function.score,
             'program': program,
         }
+        content.update(individual_extras(function))
 
         if record_type == 'history':
             lower_bound = ((sample_order - 1) // record_sep) * record_sep

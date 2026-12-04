@@ -8,6 +8,7 @@ from .evaluation import generate_evaluator
 from .sampler import LLaMEASampler
 
 from llm4ad.base import Evaluation
+from .._runtime import _require_classic_template
 
 class LLaMEA(LLaMEA_Algorithm):
     def __init__(
@@ -38,6 +39,7 @@ class LLaMEA(LLaMEA_Algorithm):
             minimisation: Flag to define direction of optimality.
             elitism: A bool flag to run algorithm in (λ + µ) if set True, else (λ , µ).
         """    
+        _require_classic_template(evaluator, 'LLaMEA')
         evaluation_function = generate_evaluator(evaluator)
         super().__init__(
             f=evaluation_function,

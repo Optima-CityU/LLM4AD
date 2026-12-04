@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Add the `optimization/sampler_design` task: design a sampler for a simple two-peak density using as few uniform random numbers per sample as possible.
+- Evolve more than one function ([guide](docs/multi_component.md)):
+  - `Evaluation(allow_aux_code=True)` keeps the imports, helper functions, classes and constants the LLM writes next to the function (`Function.auxiliary`). Off by default.
+  - Templates may mark editable regions with `# EVOLVE-BLOCK-START [name]` / `# EVOLVE-BLOCK-END`. HillClimb, RandSample and EoH evolve them, with whole-block or SEARCH/REPLACE answers (`edit_format`) and error feedback to the LLM (`max_edit_retries`); other methods reject such templates. Evaluations can name the object passed to `evaluate_program` with `entry_point` (functions, classes or several names).
+  - `SecureEvaluator.evaluate_full` returns an `EvalResult` with the traceback of failed programs; `evaluate_program` may return an `EvalResult`.
+
+### Behavior changes
+
+- `SecureEvaluator` takes the entry function from the template when a program contains several functions, instead of rejecting the program.
+- HillClimb: if the best logged function cannot be parsed, resuming no longer fails with `AttributeError`; `run()` then raises the usual `ValueError` for a missing best score.
+
 ## 1.20.0 — 2026-10-26
 
 - Add automated tests, CI and API/developer documentation.

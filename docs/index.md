@@ -13,6 +13,7 @@ python -m sphinx -W -b html docs docs/_build/html
 :maxdepth: 2
 
 quickstart
+multi_component
 development
 api
 engineering

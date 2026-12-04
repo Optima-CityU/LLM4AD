@@ -22,10 +22,12 @@ from __future__ import annotations
 import ast
 import copy
 import io
+import re
 import tokenize
 from abc import abstractmethod
 from typing import Any, List
 
+from . import _pyutil
 from .code import Program, Function, TextFunctionProgramConverter
 
 
@@ -69,15 +71,22 @@ class LLM:
 
 
 class SampleTrimmer:
-    def __init__(self, llm: LLM):
+    def __init__(self, llm: LLM, *, trim: bool = True):
+        """Args:
+            trim: if False, never trim responses (the raw response is needed to keep auxiliary code).
+        """
         self.llm = llm
+        self._trim = trim
+
+    def _should_trim(self) -> bool:
+        return self._trim and self.llm.do_auto_trim
 
     def draw_sample(self, prompt: str | Any, *args, **kwargs) -> str:
         """Get a sample based on the provided 'LLM' instance.
         If the inner sampler sets 'auto_trim' to True, trim anything before the function body.
         """
         generated_code = self.llm.draw_sample(prompt, *args, **kwargs)
-        if self.llm.do_auto_trim:
+        if self._should_trim():
             generated_code = self.__class__.auto_trim(generated_code)
         return generated_code
 
@@ -86,7 +95,7 @@ class SampleTrimmer:
         If the inner sampler sets 'auto_trim' to True, trim anything before the function body.
         """
         ret = self.llm.draw_samples(prompts, *args, **kwargs)
-        if self.llm.do_auto_trim:
+        if self._should_trim():
             ret = [self.__class__.auto_trim(code) for code in ret]
         return ret
 
@@ -213,6 +222,91 @@ class SampleTrimmer:
         except ValueError as value_err:
             raise value_err
         except:
+            return None
+
+    @classmethod
+    def response_to_function(cls, response: str, template_program: str | Program, *,
+                             allow_aux: bool = False) -> Function | None:
+        """Convert a raw LLM response to a Function (keeping auxiliary code if `allow_aux`)."""
+        if allow_aux:
+            return cls.sample_to_function_with_aux(response, template_program)
+        return cls.sample_to_function(cls.trim_preface_of_function(response), template_program)
+
+    @classmethod
+    def sample_to_function_with_aux(cls, generated: str, template_program: str | Program) -> Function | None:
+        """Like `sample_to_function`, but keeps the top-level helper code the LLM wrote.
+
+        `generated` should be the raw (untrimmed) response. The target function is chosen by
+        name (exact, then the highest `<name>_v<k>`, then the last top-level function). Other
+        top-level imports, functions, classes and assignments become `Function.auxiliary`;
+        statements of other kinds (prints, `if __name__ == ...`, loops) are dropped.
+        Imports and statements identical to the template's are removed. The sample is rejected
+        (None) if the auxiliary code rebinds a name defined by the template (e.g. a different `np`).
+        Responses without a top-level function (body-only completions) use the classic path.
+        """
+        try:
+            if isinstance(template_program, str):
+                template_program = TextFunctionProgramConverter.text_to_program(template_program)
+            target_name = template_program.functions[0].name
+
+            blocks = _pyutil.fenced_blocks(generated)
+            if blocks:
+                pattern = re.compile(rf'^def\s+{re.escape(target_name)}(_v\d+)?\s*\(', re.M)
+                matched = [b for b in blocks if pattern.search(b)]
+                code = matched[0] if matched else '\n'.join(blocks)
+            else:
+                code = _pyutil.strip_leading_prose(generated)
+            tree, code = _pyutil.parse_leniently(code)
+            defs = [n for n in tree.body if isinstance(n, ast.FunctionDef)] if tree else []
+            if not defs:
+                return cls.sample_to_function(cls.trim_preface_of_function(generated), template_program)
+
+            versioned = re.compile(rf'{re.escape(target_name)}_v(\d+)$')
+            exact = [n for n in defs if n.name == target_name]
+            by_version = sorted((int(versioned.match(n.name).group(1)), i)
+                                for i, n in enumerate(defs) if versioned.match(n.name))
+            if exact:
+                target = exact[-1]
+            elif by_version:
+                target = defs[by_version[-1][1]]
+            else:
+                target = defs[-1]
+
+            lines = code.splitlines()
+            function = cls.sample_to_function(
+                cls.trim_preface_of_function(_pyutil.statement_source(lines, target)), template_program)
+            if function is None:
+                return None
+
+            preface_tree = ast.parse(template_program.preface or '')
+            protected, template_imports = _pyutil.module_bindings(preface_tree)
+            protected.add(target_name)
+            template_statements = {ast.dump(n) for n in preface_tree.body}
+            aux_parts = []
+            for node in tree.body:
+                if node is target or not isinstance(node, _pyutil.AUX_STATEMENTS):
+                    continue
+                if ast.dump(node) in template_statements:
+                    continue  # an unchanged copy of template code (e.g. its constants)
+                if isinstance(node, ast.FunctionDef) and (node.name == target_name or versioned.match(node.name)):
+                    continue  # other copies / versions of the target function
+                if _pyutil.has_star_import(node):
+                    continue
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    source, conflicts = _pyutil.dedupe_imports(node, protected, template_imports)
+                    if conflicts:
+                        return None
+                    if source:
+                        aux_parts.append(source)
+                    continue
+                if _pyutil.bound_names(node) & protected:
+                    return None
+                aux_parts.append(_pyutil.statement_source(lines, node))
+            function.auxiliary = '\n\n'.join(aux_parts) or None
+            return function
+        except ValueError as value_err:
+            raise value_err
+        except Exception:
             return None
 
     @classmethod

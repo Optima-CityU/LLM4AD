@@ -9,15 +9,16 @@ from ...base import LLM, SampleTrimmer, Function, Program
 
 
 class NSGA2Sampler:
-    def __init__(self, llm: LLM, template_program: str | Program):
+    def __init__(self, llm: LLM, template_program: str | Program, *, allow_aux: bool = False):
         self.llm = llm
         self._template_program = template_program
+        self._allow_aux = allow_aux
 
     def get_thought_and_function(self, prompt: str) -> Tuple[str, Function]:
         response = self.llm.draw_sample(prompt)
         thought = self.__class__.trim_thought_from_response(response)
-        code = SampleTrimmer.trim_preface_of_function(response)
-        function = SampleTrimmer.sample_to_function(code, self._template_program)
+        function = SampleTrimmer.response_to_function(response, self._template_program,
+                                                       allow_aux=self._allow_aux)
         return thought, function
 
     @classmethod

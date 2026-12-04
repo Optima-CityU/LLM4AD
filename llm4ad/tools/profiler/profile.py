@@ -32,7 +32,7 @@ from datetime import datetime
 
 from ...base import Function
 from ..reproducibility import redact
-from ..checkpoint import load_samples
+from ..checkpoint import load_samples, individual_extras
 
 
 def _safe_parameters(value):
@@ -153,6 +153,7 @@ class ProfilerBase:
             'program': program,
             'algorithm': function.algorithm,
         }
+        content.update(individual_extras(function))
 
         if record_type == 'history':
             lower_bound = ((sample_order - 1) // record_sep) * record_sep
@@ -297,7 +298,8 @@ class ProfilerBase:
         self._logger_txt.info(f'  - Method: {method.__class__.__name__}')
         for attr, value in _safe_parameters(method.__dict__).items():
             if attr not in ['llm', '_evaluator', '_profiler', '_template_program_str', '_template_program',
-                            '_function_to_evolve', '_population', '_sampler', '_task_description_str']:
+                            '_function_to_evolve', '_population', '_sampler', '_task_description_str',
+                            '_codec', '_best_lock']:
                 self._logger_txt.info(f'  - {attr}: {value}')
 
         self._logger_txt.info('=====================================================================')
